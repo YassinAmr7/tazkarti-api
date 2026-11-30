@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using Tazkarti.API.Data;
+using Tazkarti.API.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -91,8 +92,7 @@ if (app.Environment.IsDevelopment())
     await DbInitializer.InitializeAsync(app.Services);
 }
 
-// TODO: add GlobalExceptionMiddleware
-app.UseExceptionHandler();
+app.UseMiddleware<GlobalExceptionMiddleware>();
 app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
