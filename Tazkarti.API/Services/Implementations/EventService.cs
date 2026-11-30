@@ -39,33 +39,41 @@ public class EventService : IEventService
 
     public async Task<EventDetailDto> GetEventByIdAsync(int eventId)
     {
-        return await _context.Events
-                   .AsNoTracking()
-                   .Where(e => e.EventId == eventId && e.IsActive)
-                   .Select(e => new EventDetailDto
-                   {
-                       EventId = e.EventId,
-                       Title = e.Title,
-                       Description = e.Description,
-                       Location = e.Location,
-                       EventDate = e.EventDate,
-                       TicketPrice = e.TicketPrice,
-                       IsActive = e.IsActive,
-                       TotalRows = e.TotalRows,
-                       SeatsPerRow = e.SeatsPerRow,
-                       TotalSeats = e.Seats.Count(),
-                       AvailableSeats = e.Seats.Count(s => !s.IsBooked),
-                       CreatedAt = e.CreatedAt
-                   })
-                   .FirstOrDefaultAsync()
-               ?? throw new NotFoundException("Event not found.");
+        var eventDetail = await _context.Events
+            .AsNoTracking()
+            .Where(e => e.EventId == eventId && e.IsActive)
+            .Select(e => new EventDetailDto
+            {
+                EventId = e.EventId,
+                Title = e.Title,
+                Description = e.Description,
+                Location = e.Location,
+                EventDate = e.EventDate,
+                TicketPrice = e.TicketPrice,
+                IsActive = e.IsActive,
+                TotalRows = e.TotalRows,
+                SeatsPerRow = e.SeatsPerRow,
+                TotalSeats = e.Seats.Count(),
+                AvailableSeats = e.Seats.Count(s => !s.IsBooked),
+                CreatedAt = e.CreatedAt
+            })
+            .FirstOrDefaultAsync();
+
+        if (eventDetail == null)
+        {
+            throw new NotFoundException("Event not found.");
+        }
+
+        return eventDetail;
     }
 
     public async Task<List<SeatDto>> GetSeatsAsync(int eventId)
     {
-        var exists = await _context.Events.AnyAsync(e => e.EventId == eventId && e.IsActive);
-        if (!exists)
+        bool eventExists = await _context.Events.AnyAsync(e => e.EventId == eventId && e.IsActive);
+        if (!eventExists)
+        {
             throw new NotFoundException("Event not found.");
+        }
 
         return await _context.Seats
             .AsNoTracking()
@@ -87,24 +95,28 @@ public class EventService : IEventService
     {
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var pattern = $"%{EscapeLikePattern(query.Search.Trim())}%";
+            string pattern = "%" + EscapeLikePattern(query.Search.Trim()) + "%";
             events = events.Where(e =>
                 EF.Functions.ILike(e.Title, pattern) || EF.Functions.ILike(e.Location, pattern));
         }
 
-        var startDate = query.StartDate.HasValue ? ToUtcDate(query.StartDate.Value) : (DateTime?)null;
-        var endDate = query.EndDate.HasValue ? ToUtcDate(query.EndDate.Value) : (DateTime?)null;
-
-        if (startDate > endDate)
-            throw new ValidationException("Start date must be before or equal to end date.");
-
-        if (startDate.HasValue)
-            events = events.Where(e => e.EventDate >= startDate.Value);
-
-        if (endDate.HasValue)
+        if (query.StartDate.HasValue && query.EndDate.HasValue
+            && ToUtcDate(query.StartDate.Value) > ToUtcDate(query.EndDate.Value))
         {
-            var endExclusive = endDate.Value.AddDays(1);
-            events = events.Where(e => e.EventDate < endExclusive);
+            throw new ValidationException("Start date must be before or equal to end date.");
+        }
+
+        if (query.StartDate.HasValue)
+        {
+            DateTime startDate = ToUtcDate(query.StartDate.Value);
+            events = events.Where(e => e.EventDate >= startDate);
+        }
+
+        if (query.EndDate.HasValue)
+        {
+            // events before the start of the next day, so the whole end date is included
+            DateTime dayAfterEndDate = ToUtcDate(query.EndDate.Value).AddDays(1);
+            events = events.Where(e => e.EventDate < dayAfterEndDate);
         }
 
         return events;
@@ -113,15 +125,27 @@ public class EventService : IEventService
     // npgsql only accepts UTC values for timestamptz columns
     private static DateTime ToUtcDate(DateTime value)
     {
-        var utc = value.Kind switch
+        DateTime utcValue;
+
+        if (value.Kind == DateTimeKind.Utc)
         {
-            DateTimeKind.Utc => value,
-            DateTimeKind.Local => value.ToUniversalTime(),
-            _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
-        };
-        return utc.Date;
+            utcValue = value;
+        }
+        else if (value.Kind == DateTimeKind.Local)
+        {
+            utcValue = value.ToUniversalTime();
+        }
+        else
+        {
+            utcValue = DateTime.SpecifyKind(value, DateTimeKind.Utc);
+        }
+
+        return utcValue.Date;
     }
 
-    private static string EscapeLikePattern(string value) =>
-        value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+    // stops % and _ typed by the user from acting as wildcards
+    private static string EscapeLikePattern(string value)
+    {
+        return value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+    }
 }

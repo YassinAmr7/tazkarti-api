@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Tazkarti.API.Common;
 using Tazkarti.API.Common.Exceptions;
 using Tazkarti.API.Data;
 using Tazkarti.API.DTOs.Auth;
@@ -25,8 +26,11 @@ public class AuthService : IAuthService
     {
         var email = NormalizeEmail(dto.Email);
 
-        if (await _context.Users.AnyAsync(u => u.Email == email))
+        bool emailTaken = await _context.Users.AnyAsync(u => u.Email == email);
+        if (emailTaken)
+        {
             throw new ConflictException("An account with this email already exists.");
+        }
 
         var user = new User
         {
@@ -57,40 +61,52 @@ public class AuthService : IAuthService
         var email = NormalizeEmail(dto.Email);
         var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email);
 
-        if (user is null || !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
+        if (user == null || !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
+        {
             throw new UnauthorizedException("Invalid email or password.");
+        }
 
         return BuildAuthResponse(user);
     }
 
     public async Task<UserProfileDto> GetProfileAsync(int userId)
     {
-        var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == userId)
-                   ?? throw new NotFoundException("User not found.");
+        var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == userId);
+
+        if (user == null)
+        {
+            throw new NotFoundException("User not found.");
+        }
 
         return MapToProfile(user);
     }
 
     private AuthResponseDto BuildAuthResponse(User user)
     {
-        var (token, expiresAt) = _tokenService.CreateToken(user);
+        JwtToken jwt = _tokenService.CreateToken(user);
 
         return new AuthResponseDto
         {
-            Token = token,
-            ExpiresAt = expiresAt,
+            Token = jwt.Token,
+            ExpiresAt = jwt.ExpiresAt,
             User = MapToProfile(user)
         };
     }
 
-    private static UserProfileDto MapToProfile(User user) => new()
+    private static UserProfileDto MapToProfile(User user)
     {
-        UserId = user.UserId,
-        FullName = user.FullName,
-        Email = user.Email,
-        Role = user.Role,
-        CreatedAt = user.CreatedAt
-    };
+        return new UserProfileDto
+        {
+            UserId = user.UserId,
+            FullName = user.FullName,
+            Email = user.Email,
+            Role = user.Role,
+            CreatedAt = user.CreatedAt
+        };
+    }
 
-    private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
+    private static string NormalizeEmail(string email)
+    {
+        return email.Trim().ToLowerInvariant();
+    }
 }

@@ -7,11 +7,11 @@ public class AppDbContext : DbContext
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
-    public DbSet<User> Users => Set<User>();
-    public DbSet<Event> Events => Set<Event>();
-    public DbSet<Seat> Seats => Set<Seat>();
-    public DbSet<Booking> Bookings => Set<Booking>();
-    public DbSet<BookingSeat> BookingSeats => Set<BookingSeat>();
+    public DbSet<User> Users { get; set; }
+    public DbSet<Event> Events { get; set; }
+    public DbSet<Seat> Seats { get; set; }
+    public DbSet<Booking> Bookings { get; set; }
+    public DbSet<BookingSeat> BookingSeats { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -12,28 +12,28 @@ namespace Tazkarti.API.Services.Implementations;
 public class TokenService : ITokenService
 {
     private readonly JwtSettings _settings;
-    private readonly JsonWebTokenHandler _handler = new();
 
     public TokenService(IOptions<JwtSettings> settings)
     {
         _settings = settings.Value;
     }
 
-    public (string Token, DateTime ExpiresAt) CreateToken(User user)
+    public JwtToken CreateToken(User user)
     {
-        var expiresAt = DateTime.UtcNow.AddMinutes(_settings.ExpiryMinutes);
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.Key));
+        DateTime expiresAt = DateTime.UtcNow.AddMinutes(_settings.ExpiryMinutes);
 
         var claims = new List<Claim>
         {
-            new(ClaimTypes.NameIdentifier, user.UserId.ToString()),
-            new(ClaimTypes.Email, user.Email),
-            new(ClaimTypes.Name, user.FullName),
-            new(ClaimTypes.Role, user.Role.ToString()),
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new Claim(ClaimTypes.NameIdentifier, user.UserId.ToString()),
+            new Claim(ClaimTypes.Email, user.Email),
+            new Claim(ClaimTypes.Name, user.FullName),
+            new Claim(ClaimTypes.Role, user.Role.ToString()),
+            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
 
-        var descriptor = new SecurityTokenDescriptor
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.Key));
+
+        var tokenDescriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(claims),
             Expires = expiresAt,
@@ -42,6 +42,12 @@ public class TokenService : ITokenService
             SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256)
         };
 
-        return (_handler.CreateToken(descriptor), expiresAt);
+        var handler = new JsonWebTokenHandler();
+
+        return new JwtToken
+        {
+            Token = handler.CreateToken(tokenDescriptor),
+            ExpiresAt = expiresAt
+        };
     }
 }

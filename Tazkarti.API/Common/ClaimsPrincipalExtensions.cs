@@ -5,11 +5,16 @@ namespace Tazkarti.API.Common;
 
 public static class ClaimsPrincipalExtensions
 {
+    // lets controllers write User.GetUserId()
     public static int GetUserId(this ClaimsPrincipal user)
     {
-        var value = user.FindFirstValue(ClaimTypes.NameIdentifier);
-        return int.TryParse(value, out var id)
-            ? id
-            : throw new UnauthorizedException("Invalid token.");
+        string? value = user.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (!int.TryParse(value, out int userId))
+        {
+            throw new UnauthorizedException("Invalid token.");
+        }
+
+        return userId;
     }
 }
