@@ -131,6 +131,7 @@ Returns the `user` object shown above.
 ### GET /api/events
 
 Returns active events only, sorted by date. `search` matches the title or the location.
+If `startDate` is after `endDate`, the response is 400.
 
 Example: `/api/events?search=cairo&startDate=2026-12-01&endDate=2026-12-31`
 
