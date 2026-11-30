@@ -11,7 +11,6 @@ See [API_CONTRACT.md](API_CONTRACT.md) for the endpoint list, or open Swagger at
 
 - .NET SDK 11
 - PostgreSQL 15 or newer (we use pgAdmin 4)
-- EF Core CLI: `dotnet tool install --global dotnet-ef`
 
 ## Running locally
 
@@ -30,11 +29,29 @@ Then run:
 
 ```bash
 dotnet restore
-dotnet ef database update
+dotnet tool restore
 dotnet run --launch-profile http
 ```
 
+In Development the app applies pending migrations and seeds the database on startup.
+To apply migrations manually instead, run `dotnet ef database update`.
+
 Swagger opens at `http://localhost:5248/swagger`. To test protected endpoints, log in, click Authorize, and paste the token.
+
+### Seeded accounts (development only)
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | admin@tazkarti.com | Admin@123 |
+| Client | client@tazkarti.com | Client@123 |
+
+Three sample events with seats are also created.
+
+### Adding a migration
+
+```bash
+dotnet ef migrations add <Name> --output-dir Data/Migrations
+```
 
 ## Configuration
 
