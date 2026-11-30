@@ -37,6 +37,51 @@ public class EventService : IEventService
             .ToPagedResultAsync(query);
     }
 
+    public async Task<EventDetailDto> GetEventByIdAsync(int eventId)
+    {
+        return await _context.Events
+                   .AsNoTracking()
+                   .Where(e => e.EventId == eventId && e.IsActive)
+                   .Select(e => new EventDetailDto
+                   {
+                       EventId = e.EventId,
+                       Title = e.Title,
+                       Description = e.Description,
+                       Location = e.Location,
+                       EventDate = e.EventDate,
+                       TicketPrice = e.TicketPrice,
+                       IsActive = e.IsActive,
+                       TotalRows = e.TotalRows,
+                       SeatsPerRow = e.SeatsPerRow,
+                       TotalSeats = e.Seats.Count(),
+                       AvailableSeats = e.Seats.Count(s => !s.IsBooked),
+                       CreatedAt = e.CreatedAt
+                   })
+                   .FirstOrDefaultAsync()
+               ?? throw new NotFoundException("Event not found.");
+    }
+
+    public async Task<List<SeatDto>> GetSeatsAsync(int eventId)
+    {
+        var exists = await _context.Events.AnyAsync(e => e.EventId == eventId && e.IsActive);
+        if (!exists)
+            throw new NotFoundException("Event not found.");
+
+        return await _context.Seats
+            .AsNoTracking()
+            .Where(s => s.EventId == eventId)
+            .OrderBy(s => s.RowLabel)
+            .ThenBy(s => s.SeatNumber)
+            .Select(s => new SeatDto
+            {
+                SeatId = s.SeatId,
+                RowLabel = s.RowLabel,
+                SeatNumber = s.SeatNumber,
+                IsBooked = s.IsBooked
+            })
+            .ToListAsync();
+    }
+
     // search on title/location and an inclusive date range, shared by the public and admin lists
     private static IQueryable<Event> ApplyFilters(IQueryable<Event> events, EventQueryParameters query)
     {
