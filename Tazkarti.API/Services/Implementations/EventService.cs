@@ -91,7 +91,7 @@ public class EventService : IEventService
     }
 
     // search on title/location and an inclusive date range, shared by the public and admin lists
-    private static IQueryable<Event> ApplyFilters(IQueryable<Event> events, EventQueryParameters query)
+    internal static IQueryable<Event> ApplyFilters(IQueryable<Event> events, EventQueryParameters query)
     {
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
@@ -149,3 +149,4 @@ public class EventService : IEventService
         return value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
     }
 }
+
