@@ -86,6 +86,11 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 var app = builder.Build();
 
+if (app.Environment.IsDevelopment())
+{
+    await DbInitializer.InitializeAsync(app.Services);
+}
+
 // TODO: add GlobalExceptionMiddleware
 app.UseExceptionHandler();
 app.UseStatusCodePages();
