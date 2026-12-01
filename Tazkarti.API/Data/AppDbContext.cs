@@ -35,6 +35,7 @@ public class AppDbContext : DbContext
             entity.Property(e => e.Title).HasMaxLength(150).IsRequired();
             entity.Property(e => e.Description).HasMaxLength(1000).IsRequired();
             entity.Property(e => e.Location).HasMaxLength(150).IsRequired();
+            entity.Property(e => e.ImageUrl).HasMaxLength(2048);
             entity.Property(e => e.TicketPrice).HasPrecision(10, 2);
 
             entity.HasIndex(e => e.Title);
