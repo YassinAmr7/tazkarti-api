@@ -53,6 +53,14 @@ Three sample events with seats are also created.
 dotnet ef migrations add <Name> --output-dir Data/Migrations
 ```
 
+### Testing double booking
+
+With the API running, this sends 20 booking requests for the same seat at once. Exactly one must succeed:
+
+```bash
+./scripts/race-test.sh <eventId> <seatId> [requests]
+```
+
 ## Configuration
 
 | Key | Location | Notes |
