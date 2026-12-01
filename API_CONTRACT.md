@@ -13,6 +13,7 @@ Swagger (when running in Development): `http://localhost:5248/swagger`
 - Prices have 2 decimals. Booking totals are calculated on the server.
 - List endpoints take `pageNumber` (default 1) and `pageSize` (default 10, max 50).
 - `startDate` and `endDate` filters include both days.
+- `imageUrl` (and `eventImageUrl` in bookings) can be null when an event has no image. Show a placeholder in that case.
 
 ### Paged response
 
@@ -142,6 +143,7 @@ Example: `/api/events?search=cairo&startDate=2026-12-01&endDate=2026-12-31`
       "eventId": 3,
       "title": "Al Ahly vs Zamalek",
       "location": "Cairo International Stadium",
+      "imageUrl": "https://example.com/images/derby.jpg",
       "eventDate": "2026-12-20T18:00:00Z",
       "ticketPrice": 150.00,
       "availableSeats": 412
@@ -162,6 +164,7 @@ Example: `/api/events?search=cairo&startDate=2026-12-01&endDate=2026-12-31`
   "title": "Al Ahly vs Zamalek",
   "description": "Egyptian Premier League derby.",
   "location": "Cairo International Stadium",
+  "imageUrl": "https://example.com/images/derby.jpg",
   "eventDate": "2026-12-20T18:00:00Z",
   "ticketPrice": 150.00,
   "isActive": true,
@@ -207,6 +210,7 @@ Response:
   "eventId": 3,
   "eventTitle": "Al Ahly vs Zamalek",
   "eventLocation": "Cairo International Stadium",
+  "eventImageUrl": "https://example.com/images/derby.jpg",
   "eventDate": "2026-12-20T18:00:00Z",
   "bookingDate": "2026-11-27T18:05:00Z",
   "totalPrice": 450.00,
@@ -260,6 +264,7 @@ Creates the event and generates `totalRows` x `seatsPerRow` seats.
   "title": "Amr Diab Live",
   "description": "New Year's concert.",
   "location": "New Administrative Capital Arena",
+  "imageUrl": "https://example.com/images/amr-diab.jpg",
   "eventDate": "2026-12-31T20:00:00Z",
   "ticketPrice": 1200.00,
   "totalRows": 5,
@@ -274,6 +279,7 @@ Rules:
 | title | 3 to 150 characters |
 | description | up to 1000 characters |
 | location | up to 150 characters |
+| imageUrl | optional; a full http or https link, up to 2048 characters. Leave it out, or send null or an empty string, for no image |
 | ticketPrice | greater than 0 |
 | totalRows | 1 to 26 |
 | seatsPerRow | 1 to 100 |
@@ -281,7 +287,7 @@ Rules:
 
 ### PUT /api/admin/events/{id}
 
-Takes the same body as create, and every field must be sent. Changing `totalRows` or `seatsPerRow` after bookings exist returns 409.
+Takes the same body as create, and every field must be sent. Changing `totalRows` or `seatsPerRow` after bookings exist returns 409. Sending `imageUrl` as null or an empty string removes the image.
 
 ### PATCH /api/admin/events/{id}/status
 
