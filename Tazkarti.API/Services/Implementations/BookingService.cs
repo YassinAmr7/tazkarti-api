@@ -1,8 +1,10 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using Tazkarti.API.Common;
 using Tazkarti.API.Common.Exceptions;
 using Tazkarti.API.Data;
 using Tazkarti.API.DTOs.Bookings;
+using Tazkarti.API.DTOs.Common;
 using Tazkarti.API.Models.Entities;
 using Tazkarti.API.Models.Enums;
 using Tazkarti.API.Services.Interfaces;
@@ -43,6 +45,26 @@ public class BookingService : IBookingService
             })
             .ToList()
     };
+
+    public async Task<PagedResult<BookingResponseDto>> GetMyBookingsAsync(int userId, BookingQueryParameters query)
+    {
+        var bookings = _context.Bookings
+            .AsNoTracking()
+            .Where(b => b.UserId == userId);
+
+        if (query.Status.HasValue)
+        {
+            BookingStatus status = query.Status.Value;
+            bookings = bookings.Where(b => b.Status == status);
+        }
+
+        // newest first; the id keeps the order stable when two bookings share the same time
+        return await bookings
+            .OrderByDescending(b => b.BookingDate)
+            .ThenByDescending(b => b.BookingId)
+            .Select(ToDto)
+            .ToPagedResultAsync(query);
+    }
 
     public async Task<BookingResponseDto> CreateBookingAsync(int userId, CreateBookingDto dto)
     {
