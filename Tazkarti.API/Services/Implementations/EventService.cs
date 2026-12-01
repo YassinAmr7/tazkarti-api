@@ -30,6 +30,7 @@ public class EventService : IEventService
                 EventId = e.EventId,
                 Title = e.Title,
                 Location = e.Location,
+                ImageUrl = e.ImageUrl,
                 EventDate = e.EventDate,
                 TicketPrice = e.TicketPrice,
                 AvailableSeats = e.Seats.Count(s => !s.IsBooked)
@@ -48,6 +49,7 @@ public class EventService : IEventService
                 Title = e.Title,
                 Description = e.Description,
                 Location = e.Location,
+                ImageUrl = e.ImageUrl,
                 EventDate = e.EventDate,
                 TicketPrice = e.TicketPrice,
                 IsActive = e.IsActive,

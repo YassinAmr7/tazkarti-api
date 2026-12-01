@@ -28,6 +28,7 @@ public class AdminEventService : IAdminEventService
         Title = e.Title,
         Description = e.Description,
         Location = e.Location,
+        ImageUrl = e.ImageUrl,
         EventDate = e.EventDate,
         TicketPrice = e.TicketPrice,
         IsActive = e.IsActive,
@@ -84,6 +85,7 @@ public class AdminEventService : IAdminEventService
             Title = dto.Title.Trim(),
             Description = dto.Description.Trim(),
             Location = dto.Location.Trim(),
+            ImageUrl = NormalizeImageUrl(dto.ImageUrl),
             EventDate = eventDate,
             TicketPrice = dto.TicketPrice,
             TotalRows = dto.TotalRows,
@@ -132,6 +134,7 @@ public class AdminEventService : IAdminEventService
         existing.Title = dto.Title.Trim();
         existing.Description = dto.Description.Trim();
         existing.Location = dto.Location.Trim();
+        existing.ImageUrl = NormalizeImageUrl(dto.ImageUrl);
         existing.EventDate = eventDate;
         existing.TicketPrice = dto.TicketPrice;
 
@@ -233,6 +236,26 @@ public class AdminEventService : IAdminEventService
         {
             throw new ValidationException("Event date must be in the future.");
         }
+    }
+
+    // an empty image url means "no image"; otherwise it must be a full http or https link
+    private static string? NormalizeImageUrl(string? imageUrl)
+    {
+        if (string.IsNullOrWhiteSpace(imageUrl))
+        {
+            return null;
+        }
+
+        string trimmed = imageUrl.Trim();
+
+        bool isValidUrl = Uri.TryCreate(trimmed, UriKind.Absolute, out Uri? uri)
+                          && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+        if (!isValidUrl)
+        {
+            throw new ValidationException("Image URL must be a full http or https link.");
+        }
+
+        return trimmed;
     }
 
     // npgsql only accepts UTC values for timestamptz columns

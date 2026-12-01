@@ -6,6 +6,7 @@ public class EventDetailDto
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string Location { get; set; } = string.Empty;
+    public string? ImageUrl { get; set; }
     public DateTime EventDate { get; set; }
     public decimal TicketPrice { get; set; }
     public bool IsActive { get; set; }

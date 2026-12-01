@@ -13,6 +13,9 @@ public class EventUpdateDto
     [Required, StringLength(150)]
     public string Location { get; set; } = string.Empty;
 
+    [StringLength(2048)]
+    public string? ImageUrl { get; set; }
+
     [Required]
     public DateTime EventDate { get; set; }
 
