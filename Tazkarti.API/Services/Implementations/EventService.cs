@@ -149,4 +149,3 @@ public class EventService : IEventService
         return value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
     }
 }
-
