@@ -14,6 +14,7 @@ Swagger (when running in Development): `http://localhost:5248/swagger`
 - List endpoints take `pageNumber` (default 1) and `pageSize` (default 10, max 50).
 - `startDate` and `endDate` filters include both days.
 - `imageUrl` (and `eventImageUrl` in bookings) can be null when an event has no image. Show a placeholder in that case.
+- `category` (and `eventCategory` in bookings) is one of: `Cinema`, `Concerts`, `Sports`, `Theatre`, `Conferences`, `Festivals`, `Workshops`, `Exhibitions`. It is never null.
 
 ### Paged response
 
@@ -68,14 +69,14 @@ Validation errors (400) also include an `errors` object:
 | POST | /api/auth/register | Public | RegisterDto | 201 AuthResponseDto |
 | POST | /api/auth/login | Public | LoginDto | 200 AuthResponseDto |
 | GET | /api/auth/profile | Logged in | | 200 UserProfileDto |
-| GET | /api/events | Public | search, startDate, endDate, pageNumber, pageSize | 200 PagedResult of EventSummaryDto |
+| GET | /api/events | Public | search, category, startDate, endDate, pageNumber, pageSize | 200 PagedResult of EventSummaryDto |
 | GET | /api/events/{id} | Public | | 200 EventDetailDto |
 | GET | /api/events/{id}/seats | Public | | 200 list of SeatDto |
 | POST | /api/bookings | Client | CreateBookingDto | 201 BookingResponseDto |
 | GET | /api/bookings/my | Client | status, pageNumber, pageSize | 200 PagedResult of BookingResponseDto |
 | GET | /api/bookings/{id} | Client (own) or Admin | | 200 BookingResponseDto |
 | PATCH | /api/bookings/{id}/cancel | Client (own) or Admin | | 200 BookingResponseDto |
-| GET | /api/admin/events | Admin | search, startDate, endDate, isActive, pageNumber, pageSize | 200 PagedResult of AdminEventDto |
+| GET | /api/admin/events | Admin | search, category, startDate, endDate, isActive, pageNumber, pageSize | 200 PagedResult of AdminEventDto |
 | GET | /api/admin/events/{id} | Admin | | 200 AdminEventDto |
 | POST | /api/admin/events | Admin | EventCreateDto | 201 AdminEventDto |
 | PUT | /api/admin/events/{id} | Admin | EventUpdateDto | 200 AdminEventDto |
@@ -131,10 +132,12 @@ Returns the `user` object shown above.
 
 ### GET /api/events
 
-Returns active events only, sorted by date. `search` matches the title or the location.
+Returns active events only, sorted by date. `search` matches the title or the location. `category` keeps only events of that category (capitalization does not matter); an unknown category returns 400.
 If `startDate` is after `endDate`, the response is 400.
 
 Example: `/api/events?search=cairo&startDate=2026-12-01&endDate=2026-12-31`
+
+Category example: `/api/events?category=Sports&pageNumber=1&pageSize=12`
 
 ```json
 {
@@ -144,6 +147,7 @@ Example: `/api/events?search=cairo&startDate=2026-12-01&endDate=2026-12-31`
       "title": "Al Ahly vs Zamalek",
       "location": "Cairo International Stadium",
       "imageUrl": "https://example.com/images/derby.jpg",
+      "category": "Sports",
       "eventDate": "2026-12-20T18:00:00Z",
       "ticketPrice": 150.00,
       "availableSeats": 412
@@ -165,6 +169,7 @@ Example: `/api/events?search=cairo&startDate=2026-12-01&endDate=2026-12-31`
   "description": "Egyptian Premier League derby.",
   "location": "Cairo International Stadium",
   "imageUrl": "https://example.com/images/derby.jpg",
+  "category": "Sports",
   "eventDate": "2026-12-20T18:00:00Z",
   "ticketPrice": 150.00,
   "isActive": true,
@@ -212,6 +217,7 @@ Response: 201, with a `Location` header pointing to `/api/bookings/{id}`.
   "eventTitle": "Al Ahly vs Zamalek",
   "eventLocation": "Cairo International Stadium",
   "eventImageUrl": "https://example.com/images/derby.jpg",
+  "eventCategory": "Sports",
   "eventDate": "2026-12-20T18:00:00Z",
   "bookingDate": "2026-11-27T18:05:00Z",
   "totalPrice": 450.00,
@@ -250,7 +256,7 @@ Errors:
 
 ### GET /api/admin/events
 
-Same filters as `/api/events`, plus `isActive`. Returns inactive events too.
+Same filters as `/api/events` (including `category`), plus `isActive`. Returns inactive events too.
 
 Each item has the EventDetailDto fields plus:
 
@@ -270,6 +276,7 @@ Creates the event and generates `totalRows` x `seatsPerRow` seats.
   "description": "New Year's concert.",
   "location": "New Administrative Capital Arena",
   "imageUrl": "https://example.com/images/amr-diab.jpg",
+  "category": "Concerts",
   "eventDate": "2026-12-31T20:00:00Z",
   "ticketPrice": 1200.00,
   "totalRows": 5,
@@ -285,6 +292,7 @@ Rules:
 | description | up to 1000 characters |
 | location | up to 150 characters |
 | imageUrl | optional; a full http or https link, up to 2048 characters. Leave it out, or send null or an empty string, for no image |
+| category | required; one of the 8 categories listed at the top |
 | ticketPrice | greater than 0 |
 | totalRows | 1 to 26 |
 | seatsPerRow | 1 to 100 |
