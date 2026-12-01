@@ -1,10 +1,9 @@
-// Services/Implementations/AdminEventService.cs
+using System.Data.Common;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Tazkarti.API.Common;
 using Tazkarti.API.Common.Exceptions;
 using Tazkarti.API.Data;
-using Tazkarti.API.DTOs.Admin;
 using Tazkarti.API.DTOs.Common;
 using Tazkarti.API.DTOs.Events;
 using Tazkarti.API.Models.Entities;
@@ -22,7 +21,8 @@ public class AdminEventService : IAdminEventService
         _context = context;
     }
 
-    private static readonly Expression<Func<Event, AdminEventDto>> ToDto = e => new AdminEventDto
+    // one projection reused by every query below; EF translates it to SQL, counts included
+    private static readonly Expression<Func<Event, AdminEventDto>> ToAdminEventDto = e => new AdminEventDto
     {
         EventId = e.EventId,
         Title = e.Title,
@@ -46,24 +46,31 @@ public class AdminEventService : IAdminEventService
 
         if (query.IsActive.HasValue)
         {
-            events = events.Where(e => e.IsActive == query.IsActive.Value);
+            bool isActive = query.IsActive.Value;
+            events = events.Where(e => e.IsActive == isActive);
         }
 
         return await EventService.ApplyFilters(events, query)
             .OrderBy(e => e.EventDate)
             .ThenBy(e => e.EventId)
-            .Select(ToDto)
+            .Select(ToAdminEventDto)
             .ToPagedResultAsync(query);
     }
 
     public async Task<AdminEventDto> GetEventByIdAsync(int eventId)
     {
-        return await _context.Events
+        var adminEvent = await _context.Events
             .AsNoTracking()
             .Where(e => e.EventId == eventId)
-            .Select(ToDto)
-            .FirstOrDefaultAsync()
-            ?? throw new NotFoundException("Event not found.");
+            .Select(ToAdminEventDto)
+            .FirstOrDefaultAsync();
+
+        if (adminEvent == null)
+        {
+            throw new NotFoundException("Event not found.");
+        }
+
+        return adminEvent;
     }
 
     public async Task<AdminEventDto> CreateEventAsync(EventCreateDto dto)
@@ -75,7 +82,7 @@ public class AdminEventService : IAdminEventService
         var newEvent = new Event
         {
             Title = dto.Title.Trim(),
-            Description = dto.Description?.Trim() ?? string.Empty,
+            Description = dto.Description.Trim(),
             Location = dto.Location.Trim(),
             EventDate = eventDate,
             TicketPrice = dto.TicketPrice,
@@ -103,16 +110,18 @@ public class AdminEventService : IAdminEventService
         Validate(dto.Title, dto.Description, dto.Location, dto.TicketPrice,
                  dto.TotalRows, dto.SeatsPerRow, eventDate);
 
-        Event? existing = await _context.Events.FirstOrDefaultAsync(e => e.EventId == eventId)
-            ?? throw new NotFoundException("Event not found.");
+        Event? existing = await _context.Events.FirstOrDefaultAsync(e => e.EventId == eventId);
+        if (existing == null)
+        {
+            throw new NotFoundException("Event not found.");
+        }
 
         bool layoutChanged = existing.TotalRows != dto.TotalRows
                           || existing.SeatsPerRow != dto.SeatsPerRow;
 
-        bool hasBookings = false;
         if (layoutChanged)
         {
-            hasBookings = await _context.Bookings.AnyAsync(b => b.EventId == eventId);
+            bool hasBookings = await _context.Bookings.AnyAsync(b => b.EventId == eventId);
             if (hasBookings)
             {
                 throw new ConflictException(
@@ -121,7 +130,7 @@ public class AdminEventService : IAdminEventService
         }
 
         existing.Title = dto.Title.Trim();
-        existing.Description = dto.Description?.Trim() ?? string.Empty;
+        existing.Description = dto.Description.Trim();
         existing.Location = dto.Location.Trim();
         existing.EventDate = eventDate;
         existing.TicketPrice = dto.TicketPrice;
@@ -135,7 +144,16 @@ public class AdminEventService : IAdminEventService
         // no bookings exist, so the seats can be replaced safely (all-or-nothing)
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
-        await _context.Seats.Where(s => s.EventId == eventId).ExecuteDeleteAsync();
+        try
+        {
+            await _context.Seats.Where(s => s.EventId == eventId).ExecuteDeleteAsync();
+        }
+        catch (DbException)
+        {
+            // a booking was made after the check above, so its seats can no longer be deleted
+            throw new ConflictException(
+                "The seat layout cannot be changed because this event already has bookings.");
+        }
 
         existing.TotalRows = dto.TotalRows;
         existing.SeatsPerRow = dto.SeatsPerRow;
@@ -154,8 +172,11 @@ public class AdminEventService : IAdminEventService
 
     public async Task<AdminEventDto> SetStatusAsync(int eventId, EventStatusUpdateDto dto)
     {
-        Event existing = await _context.Events.FirstOrDefaultAsync(e => e.EventId == eventId)
-            ?? throw new NotFoundException("Event not found.");
+        Event? existing = await _context.Events.FirstOrDefaultAsync(e => e.EventId == eventId);
+        if (existing == null)
+        {
+            throw new NotFoundException("Event not found.");
+        }
 
         // existing bookings stay confirmed; the event is only hidden or shown
         existing.IsActive = dto.IsActive;
@@ -164,41 +185,67 @@ public class AdminEventService : IAdminEventService
         return await GetEventByIdAsync(eventId);
     }
 
-    private static IEnumerable<Seat> GenerateSeats(int totalRows, int seatsPerRow)
+    private static List<Seat> GenerateSeats(int totalRows, int seatsPerRow)
     {
+        var seats = new List<Seat>();
+
         for (int row = 0; row < totalRows; row++)
         {
             string rowLabel = ((char)('A' + row)).ToString();
             for (int number = 1; number <= seatsPerRow; number++)
             {
-                yield return new Seat { RowLabel = rowLabel, SeatNumber = number, IsBooked = false };
+                seats.Add(new Seat { RowLabel = rowLabel, SeatNumber = number, IsBooked = false });
             }
+        }
+
+        return seats;
+    }
+
+    // the DTO attributes already check most of this; these checks protect the service if it is called directly
+    private static void Validate(string title, string description, string location,
+        decimal price, int totalRows, int seatsPerRow, DateTime eventDateUtc)
+    {
+        if (string.IsNullOrWhiteSpace(title) || title.Trim().Length < 3 || title.Trim().Length > 150)
+        {
+            throw new ValidationException("Title must be between 3 and 150 characters.");
+        }
+        if (description != null && description.Length > 1000)
+        {
+            throw new ValidationException("Description cannot exceed 1000 characters.");
+        }
+        if (string.IsNullOrWhiteSpace(location) || location.Trim().Length > 150)
+        {
+            throw new ValidationException("Location is required and cannot exceed 150 characters.");
+        }
+        if (price <= 0)
+        {
+            throw new ValidationException("Ticket price must be greater than 0.");
+        }
+        if (totalRows < 1 || totalRows > 26)
+        {
+            throw new ValidationException("Total rows must be between 1 and 26.");
+        }
+        if (seatsPerRow < 1 || seatsPerRow > 100)
+        {
+            throw new ValidationException("Seats per row must be between 1 and 100.");
+        }
+        if (eventDateUtc <= DateTime.UtcNow)
+        {
+            throw new ValidationException("Event date must be in the future.");
         }
     }
 
-    private static void Validate(string title, string? description, string location,
-        decimal price, int totalRows, int seatsPerRow, DateTime eventDateUtc)
+    // npgsql only accepts UTC values for timestamptz columns
+    private static DateTime ToUtc(DateTime value)
     {
-        if (string.IsNullOrWhiteSpace(title) || title.Trim().Length is < 3 or > 150)
-            throw new ValidationException("Title must be between 3 and 150 characters.");
-        if (description is { Length: > 1000 })
-            throw new ValidationException("Description cannot exceed 1000 characters.");
-        if (string.IsNullOrWhiteSpace(location) || location.Trim().Length > 150)
-            throw new ValidationException("Location is required and cannot exceed 150 characters.");
-        if (price <= 0)
-            throw new ValidationException("Ticket price must be greater than 0.");
-        if (totalRows is < 1 or > 26)
-            throw new ValidationException("Total rows must be between 1 and 26.");
-        if (seatsPerRow is < 1 or > 100)
-            throw new ValidationException("Seats per row must be between 1 and 100.");
-        if (eventDateUtc <= DateTime.UtcNow)
-            throw new ValidationException("Event date must be in the future.");
+        if (value.Kind == DateTimeKind.Utc)
+        {
+            return value;
+        }
+        if (value.Kind == DateTimeKind.Local)
+        {
+            return value.ToUniversalTime();
+        }
+        return DateTime.SpecifyKind(value, DateTimeKind.Utc);
     }
-
-    private static DateTime ToUtc(DateTime value) => value.Kind switch
-    {
-        DateTimeKind.Utc => value,
-        DateTimeKind.Local => value.ToUniversalTime(),
-        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
-    };
 }
