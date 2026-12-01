@@ -1,4 +1,3 @@
-// Services/Implementations/BookingService.cs
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Tazkarti.API.Common.Exceptions;
@@ -40,8 +39,7 @@ public class BookingService : IBookingService
             {
                 SeatId = bs.SeatId,
                 RowLabel = bs.Seat.RowLabel,
-                SeatNumber = bs.Seat.SeatNumber,
-                
+                SeatNumber = bs.Seat.SeatNumber
             })
             .ToList()
     };
@@ -49,33 +47,43 @@ public class BookingService : IBookingService
     public async Task<BookingResponseDto> CreateBookingAsync(int userId, CreateBookingDto dto)
     {
         if (dto.SeatIds.Distinct().Count() != dto.SeatIds.Count)
+        {
             throw new ValidationException("The same seat was selected more than once.");
+        }
 
-        var ev = await _context.Events
+        Event? ev = await _context.Events
             .AsNoTracking()
-            .Where(e => e.EventId == dto.EventId && e.IsActive)
-            .Select(e => new { e.EventId, e.TicketPrice, e.EventDate })
-            .FirstOrDefaultAsync()
-            ?? throw new NotFoundException("Event not found.");
+            .FirstOrDefaultAsync(e => e.EventId == dto.EventId && e.IsActive);
+
+        if (ev == null)
+        {
+            throw new NotFoundException("Event not found.");
+        }
 
         if (ev.EventDate <= DateTime.UtcNow)
+        {
             throw new ValidationException("This event has already started, so it can no longer be booked.");
+        }
 
         // tracked on purpose: this loads each seat's xmin version for the concurrency check
         List<Seat> seats = await _context.Seats
             .Where(s => dto.SeatIds.Contains(s.SeatId))
             .ToListAsync();
 
-        if (seats.Count != dto.SeatIds.Count || seats.Any(s => s.EventId != ev.EventId))
+        bool allSeatsBelongToEvent = seats.Count == dto.SeatIds.Count
+                                     && seats.All(s => s.EventId == ev.EventId);
+        if (!allSeatsBelongToEvent)
+        {
             throw new ValidationException("One or more selected seats do not belong to this event.");
+        }
 
-        var alreadyBooked = seats.Where(s => s.IsBooked).ToList();
+        List<Seat> alreadyBooked = seats.Where(s => s.IsBooked).ToList();
         if (alreadyBooked.Count > 0)
         {
             _logger.LogWarning("Booking conflict: user {UserId}, event {EventId}, seats already booked: {Seats}",
                 userId, ev.EventId, Labels(alreadyBooked));
             throw new ConflictException(
-                $"The following seat(s) are already booked: {Labels(alreadyBooked)}. Please re-select.");
+                "The following seat(s) are already booked: " + Labels(alreadyBooked) + ". Please re-select.");
         }
 
         var booking = new Booking
@@ -104,18 +112,21 @@ public class BookingService : IBookingService
             // another request changed one of these seats after we read it; nothing was saved
             _context.ChangeTracker.Clear();
 
-            var taken = await _context.Seats
+            List<Seat> taken = await _context.Seats
                 .AsNoTracking()
                 .Where(s => dto.SeatIds.Contains(s.SeatId) && s.IsBooked)
-                .OrderBy(s => s.RowLabel).ThenBy(s => s.SeatNumber)
                 .ToListAsync();
 
             _logger.LogWarning("Booking race lost: user {UserId}, event {EventId}, seats: {Seats}",
                 userId, ev.EventId, Labels(taken));
 
-            throw new ConflictException(taken.Count > 0
-                ? $"The following seat(s) are already booked: {Labels(taken)}. Please re-select."
-                : "The seats were changed by another request. Please re-select and try again.");
+            if (taken.Count > 0)
+            {
+                throw new ConflictException(
+                    "The following seat(s) are already booked: " + Labels(taken) + ". Please re-select.");
+            }
+
+            throw new ConflictException("The seats were changed by another request. Please re-select and try again.");
         }
 
         return await LoadDtoAsync(booking.BookingId);
@@ -123,37 +134,49 @@ public class BookingService : IBookingService
 
     public async Task<BookingResponseDto> GetBookingByIdAsync(int bookingId, int userId, bool isAdmin)
     {
-        int? ownerId = await _context.Bookings
+        Booking? booking = await _context.Bookings
             .AsNoTracking()
-            .Where(b => b.BookingId == bookingId)
-            .Select(b => (int?)b.UserId)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(b => b.BookingId == bookingId);
 
-        if (ownerId == null)
+        if (booking == null)
+        {
             throw new NotFoundException("Booking not found.");
+        }
 
-        if (!isAdmin && ownerId != userId)
+        if (!isAdmin && booking.UserId != userId)
+        {
             throw new ForbiddenException("You can only view your own bookings.");
+        }
 
         return await LoadDtoAsync(bookingId);
     }
 
     public async Task<BookingResponseDto> CancelBookingAsync(int bookingId, int userId, bool isAdmin)
     {
-        Booking booking = await _context.Bookings
+        Booking? booking = await _context.Bookings
             .Include(b => b.Event)
             .Include(b => b.BookingSeats).ThenInclude(bs => bs.Seat)
-            .FirstOrDefaultAsync(b => b.BookingId == bookingId)
-            ?? throw new NotFoundException("Booking not found.");
+            .FirstOrDefaultAsync(b => b.BookingId == bookingId);
+
+        if (booking == null)
+        {
+            throw new NotFoundException("Booking not found.");
+        }
 
         if (!isAdmin && booking.UserId != userId)
+        {
             throw new ForbiddenException("You can only cancel your own bookings.");
+        }
 
         if (booking.Status == BookingStatus.Cancelled)
+        {
             throw new ConflictException("This booking is already cancelled.");
+        }
 
         if (booking.Event.EventDate <= DateTime.UtcNow)
+        {
             throw new ValidationException("This booking cannot be cancelled because the event has already started.");
+        }
 
         booking.Status = BookingStatus.Cancelled;
         foreach (BookingSeat bookingSeat in booking.BookingSeats)
@@ -183,8 +206,15 @@ public class BookingService : IBookingService
             .FirstAsync();
     }
 
-    private static string Labels(IEnumerable<Seat> seats) =>
-        string.Join(", ", seats
-            .OrderBy(s => s.RowLabel).ThenBy(s => s.SeatNumber)
-            .Select(s => $"{s.RowLabel}{s.SeatNumber}"));
+    // turns seats into "A1, A2, B5" for messages and logs
+    private static string Labels(List<Seat> seats)
+    {
+        List<string> labels = seats
+            .OrderBy(s => s.RowLabel)
+            .ThenBy(s => s.SeatNumber)
+            .Select(s => s.RowLabel + s.SeatNumber)
+            .ToList();
+
+        return string.Join(", ", labels);
+    }
 }
