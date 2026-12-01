@@ -9,6 +9,7 @@ public class BookingResponseDto
     public string EventTitle { get; set; } = string.Empty;
     public string EventLocation { get; set; } = string.Empty;
     public string? EventImageUrl { get; set; }
+    public EventCategory EventCategory { get; set; }
     public DateTime EventDate { get; set; }
     public DateTime BookingDate { get; set; }
     public decimal TotalPrice { get; set; }

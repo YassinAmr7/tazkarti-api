@@ -30,6 +30,7 @@ public class BookingService : IBookingService
         EventTitle = b.Event.Title,
         EventLocation = b.Event.Location,
         EventImageUrl = b.Event.ImageUrl,
+        EventCategory = b.Event.Category,
         EventDate = b.Event.EventDate,
         BookingDate = b.BookingDate,
         TotalPrice = b.TotalPrice,

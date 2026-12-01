@@ -29,6 +29,7 @@ public class AdminEventService : IAdminEventService
         Description = e.Description,
         Location = e.Location,
         ImageUrl = e.ImageUrl,
+        Category = e.Category,
         EventDate = e.EventDate,
         TicketPrice = e.TicketPrice,
         IsActive = e.IsActive,
@@ -79,6 +80,7 @@ public class AdminEventService : IAdminEventService
         DateTime eventDate = ToUtc(dto.EventDate);
         Validate(dto.Title, dto.Description, dto.Location, dto.TicketPrice,
                  dto.TotalRows, dto.SeatsPerRow, eventDate);
+        EventCategory category = ValidateCategory(dto.Category);
 
         var newEvent = new Event
         {
@@ -86,6 +88,7 @@ public class AdminEventService : IAdminEventService
             Description = dto.Description.Trim(),
             Location = dto.Location.Trim(),
             ImageUrl = NormalizeImageUrl(dto.ImageUrl),
+            Category = category,
             EventDate = eventDate,
             TicketPrice = dto.TicketPrice,
             TotalRows = dto.TotalRows,
@@ -111,6 +114,7 @@ public class AdminEventService : IAdminEventService
         DateTime eventDate = ToUtc(dto.EventDate);
         Validate(dto.Title, dto.Description, dto.Location, dto.TicketPrice,
                  dto.TotalRows, dto.SeatsPerRow, eventDate);
+        EventCategory category = ValidateCategory(dto.Category);
 
         Event? existing = await _context.Events.FirstOrDefaultAsync(e => e.EventId == eventId);
         if (existing == null)
@@ -135,6 +139,7 @@ public class AdminEventService : IAdminEventService
         existing.Description = dto.Description.Trim();
         existing.Location = dto.Location.Trim();
         existing.ImageUrl = NormalizeImageUrl(dto.ImageUrl);
+        existing.Category = category;
         existing.EventDate = eventDate;
         existing.TicketPrice = dto.TicketPrice;
 
@@ -236,6 +241,17 @@ public class AdminEventService : IAdminEventService
         {
             throw new ValidationException("Event date must be in the future.");
         }
+    }
+
+    // the category is required, and a number outside the 8 known values is rejected
+    private static EventCategory ValidateCategory(EventCategory? category)
+    {
+        if (category == null || !Enum.IsDefined(category.Value))
+        {
+            throw new ValidationException("Category must be one of: " + string.Join(", ", Enum.GetNames<EventCategory>()) + ".");
+        }
+
+        return category.Value;
     }
 
     // an empty image url means "no image"; otherwise it must be a full http or https link

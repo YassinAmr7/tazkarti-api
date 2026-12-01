@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Tazkarti.API.Models.Enums;
 
 namespace Tazkarti.API.DTOs.Events;
 
@@ -15,6 +16,9 @@ public class EventCreateDto
 
     [StringLength(2048)]
     public string? ImageUrl { get; set; }
+
+    [Required]
+    public EventCategory? Category { get; set; }
 
     [Required]
     public DateTime EventDate { get; set; }
