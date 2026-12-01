@@ -197,12 +197,13 @@ Seats are ordered by row, then by seat number.
 
 Rules:
 
-- 1 to 10 seats, with no duplicates.
-- The event must be active and in the future.
-- All seats must belong to the event.
-- If any seat is already booked, the request returns 409 and nothing is booked.
+- 1 to 10 seats, with no duplicates (400).
+- The event must exist and be active (404) and must not have started yet (400).
+- All seats must belong to the event (400).
+- If any seat is already booked, the request returns 409 and nothing is booked. The `detail` message names the taken seats, e.g. "The following seat(s) are already booked: A2. Please re-select." Refetch the seat map when this happens.
+- Two people booking the same seat at the same moment: exactly one succeeds, the other gets the same 409.
 
-Response:
+Response: 201, with a `Location` header pointing to `/api/bookings/{id}`.
 
 ```json
 {
@@ -225,11 +226,15 @@ Response:
 
 ### GET /api/bookings/my
 
-Returns the logged-in client's bookings, newest first. `status` is optional.
+Returns the logged-in client's bookings as a paged result, newest first. Each item has the same shape as the POST response above.
+
+Query: `status` (optional, `Confirmed` or `Cancelled`), `pageNumber`, `pageSize`.
+
+Example: `/api/bookings/my?status=Confirmed&pageNumber=1&pageSize=10`
 
 ### GET /api/bookings/{id}
 
-Clients can only view their own bookings; any other booking returns 403.
+Clients can only view their own bookings; any other booking returns 403. Admins can view any booking. A missing booking returns 404.
 
 ### PATCH /api/bookings/{id}/cancel
 
