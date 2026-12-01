@@ -5,6 +5,7 @@ using Tazkarti.API.Data;
 using Tazkarti.API.DTOs.Common;
 using Tazkarti.API.DTOs.Events;
 using Tazkarti.API.Models.Entities;
+using Tazkarti.API.Models.Enums;
 using Tazkarti.API.Services.Interfaces;
 
 namespace Tazkarti.API.Services.Implementations;
@@ -94,7 +95,7 @@ public class EventService : IEventService
             .ToListAsync();
     }
 
-    // search on title/location and an inclusive date range, shared by the public and admin lists
+    // search on title/location, category filter and an inclusive date range, shared by the public and admin lists
     internal static IQueryable<Event> ApplyFilters(IQueryable<Event> events, EventQueryParameters query)
     {
         if (!string.IsNullOrWhiteSpace(query.Search))
@@ -102,6 +103,12 @@ public class EventService : IEventService
             string pattern = "%" + EscapeLikePattern(query.Search.Trim()) + "%";
             events = events.Where(e =>
                 EF.Functions.ILike(e.Title, pattern) || EF.Functions.ILike(e.Location, pattern));
+        }
+
+        if (query.Category.HasValue)
+        {
+            EventCategory category = query.Category.Value;
+            events = events.Where(e => e.Category == category);
         }
 
         if (query.StartDate.HasValue && query.EndDate.HasValue
