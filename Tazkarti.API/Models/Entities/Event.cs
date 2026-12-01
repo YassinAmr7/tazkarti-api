@@ -1,3 +1,5 @@
+using Tazkarti.API.Models.Enums;
+
 namespace Tazkarti.API.Models.Entities;
 
 public class Event
@@ -7,6 +9,7 @@ public class Event
     public string Description { get; set; } = string.Empty;
     public string Location { get; set; } = string.Empty;
     public string? ImageUrl { get; set; }
+    public EventCategory Category { get; set; }
     public DateTime EventDate { get; set; }
     public decimal TicketPrice { get; set; }
     public bool IsActive { get; set; } = true;

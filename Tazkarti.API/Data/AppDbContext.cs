@@ -36,12 +36,14 @@ public class AppDbContext : DbContext
             entity.Property(e => e.Description).HasMaxLength(1000).IsRequired();
             entity.Property(e => e.Location).HasMaxLength(150).IsRequired();
             entity.Property(e => e.ImageUrl).HasMaxLength(2048);
+            entity.Property(e => e.Category).HasConversion<string>().HasMaxLength(20);
             entity.Property(e => e.TicketPrice).HasPrecision(10, 2);
 
             entity.HasIndex(e => e.Title);
             entity.HasIndex(e => e.Location);
             entity.HasIndex(e => e.EventDate);
             entity.HasIndex(e => e.IsActive);
+            entity.HasIndex(e => e.Category);
 
             entity.ToTable(t =>
             {
