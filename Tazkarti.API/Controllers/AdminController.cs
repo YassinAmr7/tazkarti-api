@@ -31,5 +31,7 @@ public class AdminController : ControllerBase
     [HttpGet("stats")]
     [ProducesResponseType(typeof(AdminStatsDto), StatusCodes.Status200OK)]
     public async Task<ActionResult<AdminStatsDto>> GetStats()
-        => Ok(await _statsService.GetStatsAsync());
+    {
+        return Ok(await _statsService.GetStatsAsync());
+    }
 }

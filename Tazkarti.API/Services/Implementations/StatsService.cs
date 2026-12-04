@@ -1,4 +1,3 @@
-// Services/Implementations/StatsService.cs
 using Microsoft.EntityFrameworkCore;
 using Tazkarti.API.Data;
 using Tazkarti.API.DTOs.Admin;
@@ -18,32 +17,23 @@ public class StatsService : IStatsService
 
     public async Task<AdminStatsDto> GetStatsAsync()
     {
-        // booking counts by status (one query)
-        var bookingCounts = await _context.Bookings
-            .AsNoTracking()
-            .GroupBy(b => b.Status)
-            .Select(g => new { Status = g.Key, Count = g.Count() })
-            .ToListAsync();
-
-        int confirmed = bookingCounts.FirstOrDefault(x => x.Status == BookingStatus.Confirmed)?.Count ?? 0;
-        int cancelled = bookingCounts.FirstOrDefault(x => x.Status == BookingStatus.Cancelled)?.Count ?? 0;
+        int confirmed = await _context.Bookings.CountAsync(b => b.Status == BookingStatus.Confirmed);
+        int cancelled = await _context.Bookings.CountAsync(b => b.Status == BookingStatus.Cancelled);
 
         // revenue counts confirmed bookings only
         decimal totalRevenue = await _context.Bookings
-            .AsNoTracking()
             .Where(b => b.Status == BookingStatus.Confirmed)
             .SumAsync(b => b.TotalPrice);
 
         int ticketsSold = await _context.BookingSeats
-            .AsNoTracking()
             .CountAsync(bs => bs.Booking.Status == BookingStatus.Confirmed);
 
         int totalEvents = await _context.Events.CountAsync();
         int activeEvents = await _context.Events.CountAsync(e => e.IsActive);
         int totalClients = await _context.Users.CountAsync(u => u.Role == UserRole.Client);
 
-        // per-event numbers (one query, no N+1)
-        var rows = await _context.Events
+        // per-event numbers in one query, so there is no extra query per event
+        List<EventStatsDto> rows = await _context.Events
             .AsNoTracking()
             .OrderBy(e => e.EventDate)
             .ThenBy(e => e.EventId)
@@ -62,9 +52,14 @@ public class StatsService : IStatsService
             })
             .ToListAsync();
 
+        int allBookedSeats = 0;
+        int allSeats = 0;
+
         foreach (EventStatsDto row in rows)
         {
             row.OccupancyRate = Rate(row.BookedSeats, row.TotalSeats);
+            allBookedSeats += row.BookedSeats;
+            allSeats += row.TotalSeats;
         }
 
         return new AdminStatsDto
@@ -76,12 +71,19 @@ public class StatsService : IStatsService
             TotalEvents = totalEvents,
             ActiveEvents = activeEvents,
             TotalClients = totalClients,
-            OverallOccupancyRate = Rate(rows.Sum(r => r.BookedSeats), rows.Sum(r => r.TotalSeats)),
+            OverallOccupancyRate = Rate(allBookedSeats, allSeats),
             EventBreakdown = rows
         };
     }
 
-    // between 0 and 1, rounded to 3 decimals like the contract example; 0 when there are no seats
-    private static double Rate(int booked, int total) =>
-        total == 0 ? 0 : Math.Round((double)booked / total, 3);
+    // booked / total, between 0 and 1 and rounded to 3 decimals; 0 when there are no seats
+    private static double Rate(int booked, int total)
+    {
+        if (total == 0)
+        {
+            return 0;
+        }
+
+        return Math.Round((double)booked / total, 3);
+    }
 }
