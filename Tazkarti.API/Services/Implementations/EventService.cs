@@ -100,7 +100,7 @@ public class EventService : IEventService
     {
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            string pattern = "%" + EscapeLikePattern(query.Search.Trim()) + "%";
+            string pattern = FilterHelpers.ContainsPattern(query.Search);
             events = events.Where(e =>
                 EF.Functions.ILike(e.Title, pattern) || EF.Functions.ILike(e.Location, pattern));
         }
@@ -112,51 +112,24 @@ public class EventService : IEventService
         }
 
         if (query.StartDate.HasValue && query.EndDate.HasValue
-            && ToUtcDate(query.StartDate.Value) > ToUtcDate(query.EndDate.Value))
+            && FilterHelpers.ToUtcDate(query.StartDate.Value) > FilterHelpers.ToUtcDate(query.EndDate.Value))
         {
             throw new ValidationException("Start date must be before or equal to end date.");
         }
 
         if (query.StartDate.HasValue)
         {
-            DateTime startDate = ToUtcDate(query.StartDate.Value);
+            DateTime startDate = FilterHelpers.ToUtcDate(query.StartDate.Value);
             events = events.Where(e => e.EventDate >= startDate);
         }
 
         if (query.EndDate.HasValue)
         {
             // events before the start of the next day, so the whole end date is included
-            DateTime dayAfterEndDate = ToUtcDate(query.EndDate.Value).AddDays(1);
+            DateTime dayAfterEndDate = FilterHelpers.ToUtcDate(query.EndDate.Value).AddDays(1);
             events = events.Where(e => e.EventDate < dayAfterEndDate);
         }
 
         return events;
-    }
-
-    // npgsql only accepts UTC values for timestamptz columns
-    private static DateTime ToUtcDate(DateTime value)
-    {
-        DateTime utcValue;
-
-        if (value.Kind == DateTimeKind.Utc)
-        {
-            utcValue = value;
-        }
-        else if (value.Kind == DateTimeKind.Local)
-        {
-            utcValue = value.ToUniversalTime();
-        }
-        else
-        {
-            utcValue = DateTime.SpecifyKind(value, DateTimeKind.Utc);
-        }
-
-        return utcValue.Date;
-    }
-
-    // stops % and _ typed by the user from acting as wildcards
-    private static string EscapeLikePattern(string value)
-    {
-        return value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
     }
 }
