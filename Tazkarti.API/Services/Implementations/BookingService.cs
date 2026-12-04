@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Tazkarti.API.Common;
 using Tazkarti.API.Common.Exceptions;
 using Tazkarti.API.Data;
+using Tazkarti.API.DTOs.Admin;
 using Tazkarti.API.DTOs.Bookings;
 using Tazkarti.API.DTOs.Common;
 using Tazkarti.API.Models.Entities;
@@ -46,6 +47,85 @@ public class BookingService : IBookingService
             })
             .ToList()
     };
+
+    // the same booking fields as ToDto, plus who made the booking
+    private static readonly Expression<Func<Booking, AdminBookingDto>> ToAdminDto = b => new AdminBookingDto
+    {
+        BookingId = b.BookingId,
+        EventId = b.EventId,
+        EventTitle = b.Event.Title,
+        EventLocation = b.Event.Location,
+        EventImageUrl = b.Event.ImageUrl,
+        EventCategory = b.Event.Category,
+        EventDate = b.Event.EventDate,
+        BookingDate = b.BookingDate,
+        TotalPrice = b.TotalPrice,
+        Status = b.Status,
+        Seats = b.BookingSeats
+            .OrderBy(bs => bs.Seat.RowLabel)
+            .ThenBy(bs => bs.Seat.SeatNumber)
+            .Select(bs => new BookingItemDto
+            {
+                SeatId = bs.SeatId,
+                RowLabel = bs.Seat.RowLabel,
+                SeatNumber = bs.Seat.SeatNumber
+            })
+            .ToList(),
+        UserId = b.UserId,
+        ClientName = b.User.FullName,
+        ClientEmail = b.User.Email
+    };
+
+    public async Task<PagedResult<AdminBookingDto>> GetAllBookingsAsync(AdminBookingQueryParameters query)
+    {
+        var bookings = _context.Bookings.AsNoTracking();
+
+        if (query.EventId.HasValue)
+        {
+            int eventId = query.EventId.Value;
+            bookings = bookings.Where(b => b.EventId == eventId);
+        }
+
+        if (query.Status.HasValue)
+        {
+            BookingStatus status = query.Status.Value;
+            bookings = bookings.Where(b => b.Status == status);
+        }
+
+        // search matches the client's name or email
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            string pattern = FilterHelpers.ContainsPattern(query.Search);
+            bookings = bookings.Where(b =>
+                EF.Functions.ILike(b.User.FullName, pattern) || EF.Functions.ILike(b.User.Email, pattern));
+        }
+
+        if (query.StartDate.HasValue && query.EndDate.HasValue
+            && FilterHelpers.ToUtcDate(query.StartDate.Value) > FilterHelpers.ToUtcDate(query.EndDate.Value))
+        {
+            throw new ValidationException("Start date must be before or equal to end date.");
+        }
+
+        if (query.StartDate.HasValue)
+        {
+            DateTime startDate = FilterHelpers.ToUtcDate(query.StartDate.Value);
+            bookings = bookings.Where(b => b.BookingDate >= startDate);
+        }
+
+        if (query.EndDate.HasValue)
+        {
+            // bookings before the start of the next day, so the whole end date is included
+            DateTime dayAfterEndDate = FilterHelpers.ToUtcDate(query.EndDate.Value).AddDays(1);
+            bookings = bookings.Where(b => b.BookingDate < dayAfterEndDate);
+        }
+
+        // newest first; the id keeps the order stable when two bookings share the same time
+        return await bookings
+            .OrderByDescending(b => b.BookingDate)
+            .ThenByDescending(b => b.BookingId)
+            .Select(ToAdminDto)
+            .ToPagedResultAsync(query);
+    }
 
     public async Task<PagedResult<BookingResponseDto>> GetMyBookingsAsync(int userId, BookingQueryParameters query)
     {
