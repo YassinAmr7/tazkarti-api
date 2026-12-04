@@ -310,7 +310,11 @@ Takes the same body as create, and every field must be sent. Changing `totalRows
 
 ### GET /api/admin/bookings
 
-Filters: `eventId`, `status`, `search` (client name or email), `startDate`, `endDate`.
+Returns every booking in the system as a paged result, newest first.
+
+Filters (all optional, and they can be combined): `eventId`, `status`, `search` (client name or email, ignoring capitalization), `startDate` and `endDate` (on the booking date, both days included), plus `pageNumber` and `pageSize`. A start date after the end date returns 400.
+
+Example: `/api/admin/bookings?eventId=3&status=Confirmed&search=mona&pageNumber=1&pageSize=20`
 
 Each item has the BookingResponseDto fields plus:
 
