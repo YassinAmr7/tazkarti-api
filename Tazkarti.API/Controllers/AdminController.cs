@@ -14,18 +14,22 @@ namespace Tazkarti.API.Controllers;
 public class AdminController : ControllerBase
 {
     private readonly IStatsService _statsService;
+    private readonly IBookingService _bookingService;
 
-    // TODO (BE2): inject IAdminService for the bookings endpoint
-    public AdminController(IStatsService statsService)
+    public AdminController(IStatsService statsService, IBookingService bookingService)
     {
         _statsService = statsService;
+        _bookingService = bookingService;
     }
 
     /// <summary>All bookings across the system, filterable by event, status, client and date.</summary>
     [HttpGet("bookings")]
     [ProducesResponseType(typeof(PagedResult<AdminBookingDto>), StatusCodes.Status200OK)]
-    public ActionResult<PagedResult<AdminBookingDto>> GetBookings([FromQuery] AdminBookingQueryParameters query)
-        => StatusCode(StatusCodes.Status501NotImplemented);
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<PagedResult<AdminBookingDto>>> GetBookings([FromQuery] AdminBookingQueryParameters query)
+    {
+        return Ok(await _bookingService.GetAllBookingsAsync(query));
+    }
 
     /// <summary>Revenue, bookings, tickets sold, occupancy, and a per-event breakdown.</summary>
     [HttpGet("stats")]
