@@ -13,36 +13,58 @@ public static class DbInitializer
 
         await context.Database.MigrateAsync();
 
-        if (await context.Users.AnyAsync())
+        if (!await context.Users.AnyAsync())
+        {
+            context.Users.AddRange(
+                new User
+                {
+                    FullName = "System Admin",
+                    Email = "admin@tazkarti.com",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin@123", workFactor: 11),
+                    Role = UserRole.Admin
+                },
+                new User
+                {
+                    FullName = "Test Client",
+                    Email = "client@tazkarti.com",
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("Client@123", workFactor: 11),
+                    Role = UserRole.Client
+                });
+        }
+
+        await AddSampleEventsAsync(context);
+        await context.SaveChangesAsync();
+    }
+
+    // Runs once per database: a fresh one gets every sample event, an older one gets the missing ones.
+    // Bookings, seats, prices and dates of events that already exist are left alone.
+    private static async Task AddSampleEventsAsync(AppDbContext context)
+    {
+        if (await context.Events.AnyAsync(e => e.Title == "Avengers: Doomsday"))
             return;
 
-        context.Users.AddRange(
-            new User
+        var existing = await context.Events.ToListAsync();
+
+        foreach (var sample in SampleEvents.All)
+        {
+            // The comedy night was seeded under a generic name before.
+            var match = existing.FirstOrDefault(e => e.Title == sample.Title
+                || (e.Title == "Stand-up Comedy Night" && sample.Title.StartsWith("Bassem Youssef")));
+
+            if (match is null)
             {
-                FullName = "System Admin",
-                Email = "admin@tazkarti.com",
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin@123", workFactor: 11),
-                Role = UserRole.Admin
-            },
-            new User
+                var ev = CreateEvent(sample.Title, sample.Description, sample.Category,
+                    sample.Location, sample.Date, sample.Price, sample.Rows, sample.SeatsPerRow);
+                ev.ImageUrl = sample.ImageUrl;
+                context.Events.Add(ev);
+            }
+            else if (string.IsNullOrEmpty(match.ImageUrl))
             {
-                FullName = "Test Client",
-                Email = "client@tazkarti.com",
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Client@123", workFactor: 11),
-                Role = UserRole.Client
-            });
-
-        var today = DateTime.UtcNow.Date;
-
-        context.Events.AddRange(
-            CreateEvent("Al Ahly vs Zamalek", "Egyptian Premier League derby.", EventCategory.Sports,
-                "Cairo International Stadium", today.AddDays(14).AddHours(18), 150m, 10, 20),
-            CreateEvent("Amr Diab Live", "New Year's concert.", EventCategory.Concerts,
-                "New Administrative Capital Arena", today.AddDays(30).AddHours(20), 1200m, 8, 15),
-            CreateEvent("Stand-up Comedy Night", "An evening with local comedians.", EventCategory.Theatre,
-                "El Sawy Culturewheel, Zamalek", today.AddDays(7).AddHours(19), 250m, 5, 10));
-
-        await context.SaveChangesAsync();
+                match.Title = sample.Title;
+                match.Description = sample.Description;
+                match.ImageUrl = sample.ImageUrl;
+            }
+        }
     }
 
     private static Event CreateEvent(string title, string description, EventCategory category,
