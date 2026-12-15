@@ -21,7 +21,11 @@ public class EventService : IEventService
 
     public async Task<PagedResult<EventSummaryDto>> GetEventsAsync(EventQueryParameters query)
     {
-        var events = _context.Events.AsNoTracking().Where(e => e.IsActive);
+        // the public catalog only lists events that can still be booked
+        DateTime now = DateTime.UtcNow;
+        var events = _context.Events
+            .AsNoTracking()
+            .Where(e => e.IsActive && e.EventDate > now);
 
         return await ApplyFilters(events, query)
             .OrderBy(e => e.EventDate)

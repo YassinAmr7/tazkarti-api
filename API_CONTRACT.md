@@ -132,7 +132,7 @@ Returns the `user` object shown above.
 
 ### GET /api/events
 
-Returns active events only, sorted by date. `search` matches the title or the location. `category` keeps only events of that category (capitalization does not matter); an unknown category returns 400.
+Returns active events that have not started yet, sorted by date. Past events are left out because they can no longer be booked (they can still be opened by id, for example from My Bookings). `search` matches the title or the location. `category` keeps only events of that category (capitalization does not matter); an unknown category returns 400.
 If `startDate` is after `endDate`, the response is 400.
 
 Example: `/api/events?search=cairo&startDate=2026-12-01&endDate=2026-12-31`
