@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -12,6 +13,21 @@ using Tazkarti.API.Services.Implementations;
 using Tazkarti.API.Services.Interfaces;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Hosting platforms such as Render say which port to listen on through the PORT variable
+string? port = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrEmpty(port))
+{
+    builder.WebHost.UseUrls("http://0.0.0.0:" + port);
+}
+
+// The platform's proxy handles HTTPS and forwards the original scheme and client address
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 // Controllers
 builder.Services.AddControllers()
@@ -98,15 +114,19 @@ builder.Services.AddScoped<IStatsService, StatsService>();
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+// Development always applies migrations and seeds demo data; a deployed app does it only when asked
+bool initializeDatabase = app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("InitializeDatabase");
+if (initializeDatabase)
 {
     await DbInitializer.InitializeAsync(app.Services);
 }
 
+app.UseForwardedHeaders();
 app.UseMiddleware<GlobalExceptionMiddleware>();
 app.UseStatusCodePages();
 
-if (app.Environment.IsDevelopment())
+bool enableSwagger = app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("EnableSwagger");
+if (enableSwagger)
 {
     app.UseSwagger();
     app.UseSwaggerUI(o => o.DocumentTitle = "Tazkarti API");
