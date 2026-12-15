@@ -75,51 +75,49 @@ With the API running, this sends 20 booking requests for the same seat at once. 
 On a server, set these as environment variables instead, with `__` in place of `:`
 (for example `Jwt__Key` or `Cors__AllowedOrigins__0`).
 
-## Deployment (Render + Neon)
+## Deployment (Railway)
 
-The API runs on Render from the `Dockerfile` in this repo, and the database is a PostgreSQL database on Neon.
+The API and its PostgreSQL database both run in one Railway project. Railway builds the API from the `Dockerfile` in this repo.
 
-### 1. Database on Neon
+### 1. Create the project
 
-1. Create a project on [neon.tech](https://neon.tech) and pick a region close to your Render region.
-2. Open **Connect**, turn **Connection pooling** off, and copy the host, database, user and password.
-3. Write them as a .NET connection string:
+1. On [railway.com](https://railway.com) create a new project and choose **Deploy from GitHub repo**, then pick this repository.
+2. In the same project, click **Create**, choose **Database**, then **PostgreSQL**.
 
-```
-Host=<host>.neon.tech;Database=<database>;Username=<user>;Password=<password>;SSL Mode=Require
-```
+### 2. Configure the API service
 
-### 2. API on Render
-
-1. On [render.com](https://render.com) create a **Web Service** from this GitHub repository.
-2. Language: **Docker**. Leave the root directory empty.
-3. Add these environment variables:
+In the API service, open **Variables** and add:
 
 | Variable | Value |
 |---|---|
-| `ConnectionStrings__DefaultConnection` | the Neon connection string from step 1 |
+| `ConnectionStrings__DefaultConnection` | `Host=${{Postgres.PGHOST}};Port=${{Postgres.PGPORT}};Database=${{Postgres.PGDATABASE}};Username=${{Postgres.PGUSER}};Password=${{Postgres.PGPASSWORD}}` |
 | `Jwt__Key` | a long random secret, at least 32 characters |
 | `Cors__AllowedOrigins__0` | the frontend address, e.g. `https://tazkarti-web.vercel.app` (no trailing slash) |
 | `InitializeDatabase` | `true` |
 | `EnableSwagger` | `true` |
 
-4. Set the health check path to `/api/events` and deploy.
+The connection string is copied exactly as shown: Railway fills in the `${{Postgres...}}` parts from the database service.
+If the database service has a different name than `Postgres`, use that name instead.
 
-The first deploy creates the tables and the demo data, including the seeded accounts above.
-Swagger is then at `https://<service>.onrender.com/swagger`.
+Then open **Settings**:
+- Under **Networking**, click **Generate Domain** to get a public address.
+- Under **Deploy**, set the healthcheck path to `/api/events`.
 
-To generate a JWT key in PowerShell:
+The next deploy creates the tables and the demo data, including the seeded accounts above.
+Swagger is then at `https://<your-domain>/swagger`.
+
+To generate a JWT key in Windows PowerShell:
 
 ```powershell
-[Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+$bytes = New-Object byte[] 48; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); [Convert]::ToBase64String($bytes)
 ```
 
 ### 3. Frontend
 
-Set `VITE_API_URL=https://<service>.onrender.com/api` in the frontend's Vercel project.
+Set `VITE_API_URL=https://<your-domain>/api` in the frontend's hosting project.
 
 Notes:
-- On Render's free plan the service sleeps after a period without traffic, so the first request afterwards takes about a minute. Open the site shortly before a demo.
+- New Railway accounts start on a trial with usage credit; the API and database together use only a small part of it.
 - The seeded admin password is public in this README. Change it, or turn `InitializeDatabase` off after the first deploy if the site will be shared widely.
 
 ## Project structure
